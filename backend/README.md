@@ -145,3 +145,10 @@ python3 tests/test_core.py -v
 The tests run the real runner and job queue against `tests/fake_myth.py`. They cover the success
 path, Mythril-reported errors, non-JSON output, hard-timeout kill, cancellation, queue-full,
 argument-injection rejection and path scrubbing. They need neither Mythril nor FastAPI.
+
+
+## Powershell command
+$env:MYTH_BIN = "C:\Diksha\mythril-develop\.venv\Scripts\myth.exe"
+$env:WORK_DIR = Join-Path $env:TEMP "mythril-jobs"
+$env:MAX_CONCURRENT_JOBS = "3"
+& "C:\Diksha\mythril-develop\.venv\Scripts\python.exe" -m uvicorn app.main:app --app-dir "C:\Diksha\mythril scanner\backend" --host 127.0.0.1 --port 8001

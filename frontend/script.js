@@ -5,7 +5,7 @@ const API = "/api/v1";
 const MAX_BYTES = 512 * 1024;
 
 // Every file gets one full scan; execution_timeout is in seconds (0 would mean no limit)
-const FULL = { tx_count: 2, execution_timeout: 120 };
+const FULL = { tx_count: 2, execution_timeout: 300 };
 const HISTORY_KEY = "mythril.history";
 const MAX_FILES = 100;
 const $ = (id) => document.getElementById(id);
