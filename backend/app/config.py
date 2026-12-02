@@ -36,7 +36,7 @@ class Settings:
     # Analysis defaults and ceilings (clients may ask for less, never more).
     default_tx_count: int = 2
     max_tx_count: int = 4
-    default_execution_timeout: int = 120
+    default_execution_timeout: int = 300
     max_execution_timeout: int = 900
     solver_timeout_ms: int = 100_000  # per solver query; higher misses fewer findings
     create_timeout: int = 30
@@ -61,7 +61,7 @@ def load_settings(**overrides) -> Settings:
         max_queue_size=_int("MAX_QUEUE_SIZE", 200),
         default_tx_count=_int("DEFAULT_TX_COUNT", 2),
         max_tx_count=_int("MAX_TX_COUNT", 4),
-        default_execution_timeout=_int("DEFAULT_EXECUTION_TIMEOUT", 120),
+        default_execution_timeout=_int("DEFAULT_EXECUTION_TIMEOUT", 300),
         max_execution_timeout=_int("MAX_EXECUTION_TIMEOUT", 900),
         solver_timeout_ms=_int("SOLVER_TIMEOUT_MS", 100_000),
         create_timeout=_int("CREATE_TIMEOUT", 30),
