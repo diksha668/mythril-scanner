@@ -40,6 +40,13 @@ def _installable() -> List[str]:
     return [str(v) for v in solcx.get_installable_solc_versions()]
 
 
+# Syntax that only compiles before Solidity 0.5 (used when a file has no pragma)
+_OLD_SYNTAX_RE = re.compile(
+    r"\b(?:throw|suicide|sha3|callcode)\b|\bvar\s+\w+\s*=|\bmsg\.gas\b|\bblock\.blockhash\b"
+)
+OLD_DEFAULT = "0.4.26"
+
+
 def _newest_match(spec: str, versions: Iterable[str]) -> Optional[str]:
     from semantic_version import NpmSpec, Version
 
@@ -53,7 +60,7 @@ def pick_version(
     installed: Callable[[], List[str]] = _installed,
     installable: Callable[[], List[str]] = _installable,
 ) -> Tuple[str, str]:
-    """Return (version, origin), where origin is "pragma" or "default".
+    """Return (version, origin), where origin is "pragma", "syntax" or "default".
 
     An installed compiler is preferred (no download); otherwise the newest one that
     can be downloaded. May use the network, so don't call it on the event loop.
@@ -68,4 +75,6 @@ def pick_version(
                 continue
             if version:
                 return version, "pragma"
+    if not spec and _OLD_SYNTAX_RE.search(_COMMENT_OR_STRING_RE.sub(" ", source)):
+        return OLD_DEFAULT, "syntax"
     return default, "default"

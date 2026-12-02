@@ -26,15 +26,18 @@
 
       <div class="preview" id="preview-box" hidden>
         <h2>Preview</h2>
-        <div class="chips" id="file-list"></div>
-        <button type="button" class="more" id="more-files" hidden>Scroll down ▾</button>
+        <div class="strip">
+          <button type="button" class="nav" id="files-prev" aria-label="Previous files" hidden>◂</button>
+          <div class="chips" id="file-list"></div>
+          <button type="button" class="nav" id="files-next" aria-label="Next files" hidden>▸</button>
+        </div>
         <pre id="preview" tabindex="0"></pre>
       </div>
 
       <div class="controls">
-        <label for="version">Compiler version (optional)</label>
+        <label for="version">Compiler version</label>
         <select id="version">
-          <option value="">Auto</option>
+          <option value="">Auto (detect from each file)</option>
           <option>0.8.20</option>
           <option>0.8.11</option>
           <option>0.8.0</option>

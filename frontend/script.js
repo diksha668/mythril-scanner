@@ -38,17 +38,19 @@ function showPreview(index) {
     button.setAttribute("aria-pressed", String(i === index)));
 }
 
-// The file list shows 4 files; the button scrolls down to the rest and hides at the end
+// Files sit side by side (4 visible); the arrow buttons scroll to the rest
 function updateMore() {
   const list = $("file-list");
-  const left = list.scrollHeight - list.scrollTop - list.clientHeight;
-  $("more-files").hidden = left <= 1;
+  const hidden = list.scrollWidth - list.clientWidth;
+  $("files-prev").hidden = list.scrollLeft <= 1;
+  $("files-next").hidden = hidden - list.scrollLeft <= 1;
 }
 $("file-list").addEventListener("scroll", updateMore);
-$("more-files").addEventListener("click", () => {
-  const list = $("file-list");
-  list.scrollBy({ top: list.clientHeight - 34, behavior: "smooth" });
-});
+window.addEventListener("resize", updateMore);
+for (const [id, dir] of [["files-prev", -1], ["files-next", 1]]) {
+  $(id).addEventListener("click", () =>
+    $("file-list").scrollBy({ left: dir * $("file-list").clientWidth, behavior: "smooth" }));
+}
 
 // A new choice of files replaces the earlier one
 async function takeFiles(fileList) {
@@ -246,6 +248,7 @@ function compilerText(job) {
   const why = {
     user: "your choice",
     pragma: "picked from the file's pragma",
+    syntax: "no pragma, so detected from the code style",
     default: "default, because the file gave no usable version",
   }[origin];
   return `Compiler used: ${used}${why ? ` (${why})` : ""}.`;
