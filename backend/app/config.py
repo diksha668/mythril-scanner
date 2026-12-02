@@ -31,7 +31,7 @@ class Settings:
 
     # Concurrency. Mythril is CPU- and RAM-heavy (Z3); keep this low.
     max_concurrent_jobs: int = 2
-    max_queue_size: int = 200  # must hold a full batch from the web page (100 files)
+    max_queue_size: int = 200  # must hold a full batch from the web page (200 files)
 
     # Analysis defaults and ceilings (clients may ask for less, never more).
     default_tx_count: int = 2

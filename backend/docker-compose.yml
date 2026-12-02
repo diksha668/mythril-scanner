@@ -5,7 +5,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"   # bind locally; put a TLS reverse proxy in front for remote use
     environment:
-      MAX_CONCURRENT_JOBS: "2"
+      MAX_CONCURRENT_JOBS: "4"
       MAX_QUEUE_SIZE: "200"
       DEFAULT_TX_COUNT: "2"
       MAX_TX_COUNT: "4"
@@ -17,7 +17,7 @@ services:
       CORS_ORIGINS: "${CORS_ORIGINS:-}"
     # Z3 can use several GB per analysis; cap the container.
     mem_limit: 6g
-    cpus: 2.0
+    cpus: 4.0               # one core per concurrent scan
     pids_limit: 256
     # Not read_only: Mythril writes ~/.mythril (signature DB) and solcx may fetch compilers.
     security_opt:
