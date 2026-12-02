@@ -38,6 +38,18 @@ function showPreview(index) {
     button.setAttribute("aria-pressed", String(i === index)));
 }
 
+// The file list shows 4 files; the button scrolls down to the rest and hides at the end
+function updateMore() {
+  const list = $("file-list");
+  const left = list.scrollHeight - list.scrollTop - list.clientHeight;
+  $("more-files").hidden = left <= 1;
+}
+$("file-list").addEventListener("scroll", updateMore);
+$("more-files").addEventListener("click", () => {
+  const list = $("file-list");
+  list.scrollBy({ top: list.clientHeight - 34, behavior: "smooth" });
+});
+
 // A new choice of files replaces the earlier one
 async function takeFiles(fileList) {
   const files = [...(fileList || [])];
@@ -70,6 +82,7 @@ async function takeFiles(fileList) {
   });
   $("preview-box").hidden = false;
   showPreview(0);
+  updateMore();
   $("scan").disabled = false;
   setStatus(`Ready. Click Start scan.${note}`, skipped.length > 0);
 }

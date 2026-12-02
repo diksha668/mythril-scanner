@@ -131,8 +131,11 @@ h4 { margin: 14px 0 0; font-size: 13px; color: var(--strong); overflow-wrap: any
 .file-result .output { margin-top: 12px; }
 
 /* File names above the preview */
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.chips .chip { margin: 0; padding: 3px 10px; font-size: 12px; font-weight: 400; background: var(--soft); border: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+/* Shows at most 4 files (4 x 28px rows + 3 x 6px gaps); the rest scroll */
+.chips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-height: 130px; overflow-y: auto; margin-bottom: 8px; }
+.chips .chip { margin: 0; padding: 3px 10px; min-height: 28px; max-width: 100%; text-align: left; font-size: 12px; font-weight: 400; background: var(--soft); border: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+.more[hidden] { display: none; }
+.more { display: block; margin: -2px 0 8px; padding: 3px 12px; font-size: 12px; font-weight: 400; background: var(--soft); border: 1px solid var(--line-strong); color: var(--text); }
 .chips .chip[aria-pressed="true"] { background: var(--accent); font-weight: 600; }
 
 /* One section for each file */
