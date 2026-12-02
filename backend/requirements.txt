@@ -1,5 +1,9 @@
 fastapi>=0.110,<1.0
 uvicorn[standard]>=0.27
 python-multipart>=0.0.9
+# Used by app/solc_pick.py to pick the compiler from the pragma.
+semantic_version>=2.8
+# 1.x downloads compilers from solc-bin.ethereum.org, which no longer exists.
+py-solc-x>=2
 # Mythril itself comes from the mythril/myth base image (see Dockerfile).
 # For a non-Docker install: pip install mythril   (Python 3.8-3.11 recommended)

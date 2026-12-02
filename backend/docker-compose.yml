@@ -1,6 +1,8 @@
 services:
   mythril-api:
-    build: .
+    build:
+      context: ..               # repo root, so frontend/ is in the image
+      dockerfile: backend/Dockerfile
     image: mythril-api:latest
     ports:
       - "127.0.0.1:8000:8000"   # bind locally; put a TLS reverse proxy in front for remote use
