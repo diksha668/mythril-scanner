@@ -1,0 +1,143 @@
+/* White background with light blue contrast */
+:root {
+  --bg: #ffffff;
+  --surface: #e8f4fd;
+  --soft: #ffffff;
+  --line: #c5e1f5;
+  --line-strong: #9fcdee;
+  --muted: #47637a;
+  --text: #1f3446;
+  --strong: #10222f;
+  --accent: #a9d6f5;
+  --accent-hover: #8cc7f0;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.wrap { max-width: 680px; margin: 0 auto; padding: 32px 16px; }
+
+header { margin-bottom: 20px; text-align: center; }
+h1 { margin: 0; font-size: 24px; color: var(--strong); }
+h2 { margin: 0 0 8px; font-size: 14px; color: var(--strong); }
+header p { margin: 4px 0 0; color: var(--muted); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+/* Upload / drag and drop */
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  background: var(--soft);
+  border: 2px dashed var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.drop:hover, .drop.over { border-color: var(--muted); background: var(--surface); }
+.drop:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.drop span { color: var(--muted); font-size: 13px; }
+
+/* Small code preview */
+.preview { margin-top: 16px; }
+pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.5 Consolas, ui-monospace, monospace;
+  overflow: auto;
+}
+.preview pre { height: 150px; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.controls label { color: var(--muted); font-size: 13px; }
+select, button {
+  font: inherit;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+select { border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); }
+button {
+  margin-left: auto;
+  padding-inline: 22px;
+  background: var(--accent);
+  border: 1px solid var(--accent-hover);
+  color: var(--strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover:enabled { background: var(--accent-hover); }
+button:disabled { background: var(--surface); border-color: var(--line-strong); color: var(--muted); cursor: default; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Result */
+.status { margin: 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.status:empty { display: none; }
+.status.error {
+  color: var(--text);
+  background: var(--soft);
+  border-left: 3px solid var(--text);
+  padding: 10px 12px;
+}
+
+.output {
+  margin-top: 4px;
+  padding: 14px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Fix check */
+.compare { margin-top: 12px; padding: 14px 16px; background: var(--soft); border: 2px solid var(--accent-hover); border-radius: 8px; }
+.compare p { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; overflow-wrap: anywhere; }
+h3 { margin: 0; font-size: 15px; color: var(--strong); }
+h4 { margin: 14px 0 0; font-size: 13px; color: var(--strong); overflow-wrap: anywhere; }
+.meta { color: var(--muted); }
+.label { margin-top: 10px !important; font-weight: 600; }
+.fix { margin-top: 10px; padding-bottom: 4px; border-top: 1px solid var(--line); }
+.diff { margin-top: 6px; background: var(--surface); }
+.diff span { display: block; white-space: pre; height: 1.5em; }
+.diff .added { background: #dcf2e3; }
+.diff .removed { background: #fbe3e1; }
+
+/* Raw Mythril output, one box for each vulnerability */
+.file-result .output { margin-top: 12px; }
+
+/* File names above the preview */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chips .chip { margin: 0; padding: 3px 10px; font-size: 12px; font-weight: 400; background: var(--soft); border: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+.chips .chip[aria-pressed="true"] { background: var(--accent); font-weight: 600; }
+
+/* One section for each file */
+.file-result { margin-top: 12px; padding: 10px 14px; background: var(--soft); border: 1px solid var(--line-strong); border-radius: 8px; }
+.file-result > summary { color: var(--strong); font-size: 14px; overflow-wrap: anywhere; }
+.file-result > summary span { margin-left: 10px; color: var(--muted); font-size: 13px; }
+.file-result > .status { margin-top: 8px; font-size: 13px; }
+.file-result .output { background: var(--soft); }

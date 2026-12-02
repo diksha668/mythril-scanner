@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mythril Scanner</title>
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="compare.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>Mythril Scanner</h1>
+      <p>Smart contract security scan</p>
+    </header>
+
+    <section class="card">
+      <label class="drop" id="drop" for="file">
+        <input type="file" id="file" accept=".sol" multiple>
+        <strong>Upload .sol files</strong>
+        <span id="file-name">or drag and drop them here</span>
+      </label>
+
+      <div class="preview" id="preview-box" hidden>
+        <h2>Preview</h2>
+        <div class="chips" id="file-list"></div>
+        <pre id="preview" tabindex="0"></pre>
+      </div>
+
+      <div class="controls">
+        <label for="version">Compiler version (optional)</label>
+        <select id="version">
+          <option value="">Auto</option>
+          <option>0.8.20</option>
+          <option>0.8.11</option>
+          <option>0.8.0</option>
+          <option>0.6.12</option>
+          <option>0.5.7</option>
+          <option>0.5.0</option>
+          <option>0.4.26</option>
+          <option>0.4.25</option>
+          <option>0.4.24</option>
+        </select>
+        <button type="button" id="scan" disabled>Start scan</button>
+      </div>
+    </section>
+
+    <section class="card" aria-live="polite">
+      <h2>Result</h2>
+      <p class="status" id="status">Upload one or more files and start the scan.</p>
+      <div id="results"></div>
+    </section>
+  </main>
+</body>
+</html>

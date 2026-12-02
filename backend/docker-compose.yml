@@ -1,0 +1,31 @@
+services:
+  mythril-api:
+    build: .
+    image: mythril-api:latest
+    ports:
+      - "127.0.0.1:8000:8000"   # bind locally; put a TLS reverse proxy in front for remote use
+    environment:
+      MAX_CONCURRENT_JOBS: "2"
+      MAX_QUEUE_SIZE: "200"
+      DEFAULT_TX_COUNT: "2"
+      MAX_TX_COUNT: "4"
+      DEFAULT_EXECUTION_TIMEOUT: "120"
+      MAX_EXECUTION_TIMEOUT: "900"
+      MAX_UPLOAD_BYTES: "524288"
+      JOB_TTL_SECONDS: "3600"
+      API_KEY: "${API_KEY:-}"        # set in .env to require X-API-Key
+      CORS_ORIGINS: "${CORS_ORIGINS:-}"
+    # Z3 can use several GB per analysis; cap the container.
+    mem_limit: 6g
+    cpus: 2.0
+    pids_limit: 256
+    # Not read_only: Mythril writes ~/.mythril (signature DB) and solcx may fetch compilers.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

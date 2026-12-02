@@ -1,0 +1,5 @@
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+# Mythril itself comes from the mythril/myth base image (see Dockerfile).
+# For a non-Docker install: pip install mythril   (Python 3.8-3.11 recommended)
