@@ -7,7 +7,7 @@ const MAX_BYTES = 512 * 1024;
 // Every file gets one full scan; execution_timeout is in seconds (0 would mean no limit)
 const FULL = { tx_count: 2, execution_timeout: 300 };
 const HISTORY_KEY = "mythril.history";
-const MAX_FILES = 100;
+const MAX_FILES = 200;
 const $ = (id) => document.getElementById(id);
 
 let selected = []; // [{ name, file, text }]
@@ -289,7 +289,7 @@ async function updateFile(item, version) {
     cache.set(item.key, job);
     return finishFile(item, job);
   }
-  if (job.status === "running") item.view.set("Scanning…", `Running the full scan (time limit ${FULL.execution_timeout} s).`);
+  if (job.status === "running") item.view.set("Scanning…", `Running the full scan.`);
 }
 
 async function scan() {
