@@ -5,8 +5,7 @@
 |---|---|
 | `app/main.py` | FastAPI routes, request validation, API-key auth |
 | `app/jobs.py` | In-memory job store, bounded queue, worker pool, cancel, TTL cleanup |
-| `app/runner.py` | Builds the `myth` argv, runs it safely, parses and normalises the JSON output |
-| `app/report.py` | Markdown report renderer |
+| `app/runner.py` | Builds the `myth` argv, runs it safely, returns Mythril's raw text output |
 | `app/config.py` | Settings from environment variables |
 | `tests/` | Stdlib tests that use a fake `myth` binary (no Mythril needed) |
 | `examples/Vault.sol` | A deliberately vulnerable contract (reentrancy + unprotected selfdestruct) |
@@ -76,24 +75,22 @@ Add `> file.txt` to the end of a command to save its output to a file.
 
 ## List of detected vulnerabilities:
 
-| Detector | Description | SWC ID |
+| SWC ID | Detector(s) | Description |
 |---|---|---|
-| AccidentallyKillable | Contract can be accidentally killed by anyone | SWC-106 |
-| ArbitraryJump | Caller can redirect execution to arbitrary bytecode locations | SWC-127 |
-| ArbitraryStorage | Caller can write to arbitrary storage locations | SWC-124 |
-| ArbitraryDelegateCall | Delegatecall to a user-specified address | SWC-112 |
-| EtherThief | Any sender can withdraw ETH from the contract account | SWC-105 |
-| Exceptions | Assertion violation | SWC-110 |
-| ExternalCalls | External call to another contract | SWC-107 |
-| IntegerArithmetics | Integer overflow or underflow | SWC-101 |
-| MultipleSends | Multiple external calls in the same transaction | SWC-113 |
-| PredictableVariables | Control flow depends on a predictable environment variable | SWC-116 (timestamp) or SWC-120 (other block values) |
-| RequirementsViolation | Requirement Violation | SWC-123 |
-| StateChangeAfterCall | State change after an external call | SWC-107 |
-| TransactionOrderDependence | Transaction Order Dependence | SWC-114 |
-| TxOrigin | Control flow depends on tx.origin | SWC-115 |
-| UncheckedRetval | Return value of an external call is not checked | SWC-104 |
-| UnexpectedEther | Unexpected Ether Balance | SWC-132 |
-| UserAssertions | A user-defined assertion has been triggered | SWC-110 |
+| SWC-101 | IntegerArithmetics | Integer overflow or underflow |
+| SWC-104 | UncheckedRetval | Return value of an external call is not checked |
+| SWC-105 | EtherThief | Any sender can withdraw ETH from the contract account |
+| SWC-106 | AccidentallyKillable | Contract can be accidentally killed by anyone |
+| SWC-107 | ExternalCalls, StateChangeAfterCall | External call to another contract; state change after an external call |
+| SWC-110 | Exceptions, UserAssertions | Assertion violation; a user-defined assertion has been triggered |
+| SWC-112 | ArbitraryDelegateCall | Delegatecall to a user-specified address |
+| SWC-113 | MultipleSends | Multiple external calls in the same transaction |
+| SWC-114 | TransactionOrderDependence | Transaction Order Dependence |
+| SWC-115 | TxOrigin | Control flow depends on tx.origin |
+| SWC-116 / SWC-120 | PredictableVariables | Control flow depends on a predictable environment variable (116 for timestamp, 120 for other block values) |
+| SWC-123 | RequirementsViolation | Requirement Violation |
+| SWC-124 | ArbitraryStorage | Caller can write to arbitrary storage locations |
+| SWC-127 | ArbitraryJump | Caller can redirect execution to arbitrary bytecode locations |
+| SWC-132 | UnexpectedEther | Unexpected Ether Balance |
 
 [Each SWC ID is explained at `https://swcregistry.io/docs/SWC-<number>`]
