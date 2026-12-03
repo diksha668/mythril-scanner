@@ -152,3 +152,39 @@ $env:MYTH_BIN = "C:\Diksha\mythril-develop\.venv\Scripts\myth.exe"
 $env:WORK_DIR = Join-Path $env:TEMP "mythril-jobs"
 $env:MAX_CONCURRENT_JOBS = "3"
 & "C:\Diksha\mythril-develop\.venv\Scripts\python.exe" -m uvicorn app.main:app --app-dir "C:\Diksha\mythril scanner\backend" --host 127.0.0.1 --port 8001
+
+
+## Mythril commands
+
+List all Mythril commands:
+
+```powershell
+docker exec backend-mythril-api-1 myth --help
+```
+
+List every option of `myth analyze` (timeouts, transaction count, `--solv`, output format, modules):
+
+```powershell
+docker exec backend-mythril-api-1 myth analyze --help
+```
+
+List all the vulnerabilities Mythril detects (17 detectors in v0.24.8):
+
+```powershell
+docker exec backend-mythril-api-1 myth list-detectors
+```
+
+Show the installed Mythril version:
+
+```powershell
+docker exec backend-mythril-api-1 myth version
+```
+
+Add `> file.txt` to the end of a command to save its output to a file.
+
+## Documentation
+
+- `myth version` and `myth --help`: [Mythril installation docs](https://github.com/ConsenSysDiligence/mythril/blob/v0.24.8/docs/source/installation.rst).
+- `myth list-detectors` and `myth analyze --help` are not in the docs. `myth --help` lists them, and
+  they are defined in [`mythril/interfaces/cli.py`](https://github.com/ConsenSysDiligence/mythril/blob/v0.24.8/mythril/interfaces/cli.py).
+- `docker exec`: [Docker documentation](https://docs.docker.com/reference/cli/docker/container/exec/).
