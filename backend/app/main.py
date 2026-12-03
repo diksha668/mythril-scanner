@@ -20,7 +20,6 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .config import load_settings
 from .jobs import JobManager, QueueFullError
-from .report import render_markdown
 from .solc_pick import pick_version
 from .runner import (
     CONTRACT_NAME_RE,
@@ -139,7 +138,7 @@ def _submit(kind: str, payload: bytes, opts: AnalysisOptions, bin_runtime: bool 
             "status": job.status.value,
             "links": {
                 "self": f"/api/v1/jobs/{job.id}",
-                "report": f"/api/v1/jobs/{job.id}/report.md",
+                "output": f"/api/v1/jobs/{job.id}/output.txt",
             },
         },
         headers={"Location": f"/api/v1/jobs/{job.id}"},
@@ -249,13 +248,16 @@ async def get_job(
     return job.to_dict()
 
 
-@app.get("/api/v1/jobs/{job_id}/report.md", tags=["jobs"], response_class=PlainTextResponse,
+@app.get("/api/v1/jobs/{job_id}/output.txt", tags=["jobs"], response_class=PlainTextResponse,
          dependencies=[Depends(require_api_key)])
-async def get_report(job_id: str):
+async def get_output(job_id: str):
+    """Mythril's raw text output for a finished job."""
     job = _get_job_or_404(job_id)
     if not job.finished:
         raise HTTPException(409, f"Job is still {job.status.value}.")
-    return PlainTextResponse(render_markdown(job.to_dict()), media_type="text/markdown")
+    if not job.result:
+        raise HTTPException(404, job.error or "This job has no Mythril output.")
+    return PlainTextResponse(job.result["raw_output"])
 
 
 @app.delete("/api/v1/jobs/{job_id}", tags=["jobs"], dependencies=[Depends(require_api_key)])
