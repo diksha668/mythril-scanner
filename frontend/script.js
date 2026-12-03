@@ -118,18 +118,10 @@ async function submitJob(target, version, settings) {
 const isFinished = (job) => job.status !== "queued" && job.status !== "running";
 // ---------- rendering ----------
 
-const rename = (text, name) => text.replace(/^In file: contract\.sol:/gm, () => `In file: ${name}:`);
-
-// One block of raw Mythril output for each vulnerability
-function showResult(view, target, job) {
+// Mythril's output exactly as it printed it, nothing added or changed
+function showResult(view, job) {
   view.body.replaceChildren();
-  const issues = job.result.issues || []; // the server sorts these High first
-  const blocks = issues.length
-    ? issues.map((i) => i.raw_text || JSON.stringify(i, null, 2))
-    : [job.result.raw_text || "The analysis was completed successfully. No issues were detected."];
-  for (const block of blocks) {
-    add(view.body, "pre", rename(block, target.name).trim(), "output");
-  }
+  add(view.body, "pre", job.result.raw_output, "output");
 }
 
 // A collapsible result section for one file
@@ -150,38 +142,11 @@ function createView(target) {
     },
   };
 }
-const countText = (n) => `${n} ${n === 1 ? "vulnerability finding" : "vulnerability findings"}`;
-
-// Which compiler the server used, and why
-function compilerText(job) {
-  const { solc_version: used, solc_origin: origin } = job.options || {};
-  if (!used) return "";
-  const why = {
-    user: "your choice",
-    pragma: "picked from the file's pragma",
-    syntax: "no pragma, so detected from the code style",
-    default: "default, because the file gave no usable version",
-  }[origin];
-  return `Compiler used: ${used}${why ? ` (${why})` : ""}.`;
-}
-
-function failureText(job, version) {
-  let message = job.error || (job.result && job.result.stderr_tail) || "The scan did not finish.";
-  const used = compilerText(job);
-  if (used) message += `\n\n${used}`;
-  if (!version) message += "\nIf the file needs another version, choose it from the list and scan again.";
-  return message;
-}
-
 // ---------- scanning ----------
 
-function finishFile(item, job, saved = false) {
-  const { target, view } = item;
-  const issues = job.result.issues || [];
-  showResult(view, target, job);
-  view.set(`Full scan complete: ${countText(issues.length)}`,
-    compilerText(job) + (saved ? " Saved result from the earlier scan of this exact file." : "") +
-    (issues.length ? "" : " No vulnerabilities were found. This does not prove the contract is safe."));
+function finishFile(item, job) {
+  showResult(item.view, job);
+  item.view.set("Done");
   item.done = true;
 }
 
@@ -192,14 +157,15 @@ function failFile(item, message) {
 }
 
 // Check this file's job once and update its section
-async function updateFile(item, version) {
+// (only a scan the server could not finish, e.g. a time-out, has no Mythril output)
+async function updateFile(item) {
   const job = await request(`${API}/jobs/${item.jobId}`);
   if (isFinished(job)) {
-    if (job.status !== "completed") return failFile(item, failureText(job, version));
+    if (job.status !== "completed") return failFile(item, job.error || "The scan did not finish.");
     cache.set(item.key, job);
     return finishFile(item, job);
   }
-  if (job.status === "running") item.view.set("Scanning…", `Running the full scan.`);
+  if (job.status === "running") item.view.set("Scanning…");
 }
 
 async function scan() {
@@ -225,7 +191,7 @@ async function scan() {
 
   try {
     for (const item of items) {
-      if (cache.has(item.key)) finishFile(item, cache.get(item.key), true);
+      if (cache.has(item.key)) finishFile(item, cache.get(item.key));
     }
     for (const item of items.filter((i) => !i.done)) {
       try {
@@ -237,16 +203,14 @@ async function scan() {
     while (items.some((i) => !i.done)) {
       for (const item of items.filter((i) => !i.done)) {
         try {
-          await updateFile(item, version);
+          await updateFile(item);
         } catch (err) {
           failFile(item, err.message);
         }
       }
       if (items.some((i) => !i.done)) await new Promise((r) => setTimeout(r, 2000));
     }
-    const failed = items.filter((i) => i.failed).length;
-    setStatus(`Finished ${items.length} ${items.length === 1 ? "file" : "files"} in ${seconds()} s` +
-      (failed ? `, ${failed} with errors. See below.` : "."), failed > 0);
+    setStatus("");
   } finally {
     clearInterval(ticker);
     busy = false;

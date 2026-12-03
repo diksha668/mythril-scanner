@@ -11,7 +11,6 @@ sys.path.insert(0, ROOT)
 
 from app.config import load_settings  # noqa: E402
 from app.jobs import JobManager, JobStatus, QueueFullError  # noqa: E402
-from app.report import render_markdown  # noqa: E402
 from app.runner import (  # noqa: E402
     AnalysisOptions, ProcessResult, build_command, parse_mythril_output, run_process,
 )
@@ -26,7 +25,7 @@ class BuildCommandTests(unittest.TestCase):
                             contract_name="Vault", modules=["SuicideModule"])
         cmd = build_command("myth", "source", "/w/contract.sol", o)
         self.assertEqual(cmd[:3], ["myth", "analyze", "/w/contract.sol:Vault"])
-        for pair in (["--solv", "0.8.20"], ["-o", "json"], ["-t", "3"],
+        for pair in (["--solv", "0.8.20"], ["-o", "text"], ["-t", "3"],
                      ["--execution-timeout", "60"], ["-m", "SuicideModule"]):
             i = cmd.index(pair[0])
             self.assertEqual(cmd[i + 1], pair[1])
@@ -51,11 +50,11 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(r["success"])
         self.assertIn("time limit", r["error"])
 
-    def test_garbage_scrubs_paths(self):
-        r = parse_mythril_output(
-            ProcessResult(1, "nope", "error in /tmp/job-x/contract.sol", False, 1), "/tmp/job-x")
-        self.assertFalse(r["success"])
-        self.assertNotIn("/tmp/job-x", r["stderr_tail"])
+    def test_output_unchanged_except_server_paths(self):
+        out = "  ==== X ====\nerror in /tmp/job-x/contract.sol\n\n"
+        r = parse_mythril_output(ProcessResult(1, out, "", False, 1), "/tmp/job-x")
+        self.assertTrue(r["success"])
+        self.assertEqual(r["raw_output"], "  ==== X ====\nerror in contract.sol\n\n")
 
 
 class RunnerAndQueueTests(unittest.IsolatedAsyncioTestCase):
@@ -78,38 +77,34 @@ class RunnerAndQueueTests(unittest.IsolatedAsyncioTestCase):
         base.update(kw)
         return AnalysisOptions(**base)
 
-    async def test_source_success_sorted_and_scrubbed(self):
+    async def test_source_raw_output(self):
         job = self.mgr.submit("source", b"contract Vault {}", self._opts(execution_timeout=30))
         await self._wait(job)
         self.assertEqual(job.status, JobStatus.COMPLETED, job.error)
-        res = job.result
-        self.assertEqual(res["summary"], {"total": 2, "high": 1, "medium": 0, "low": 1})
-        self.assertEqual(res["issues"][0]["severity"], "High")       # sorted by severity
-        self.assertEqual(res["issues"][0]["swc_id"], "106")
-        self.assertEqual(res["issues"][0]["filename"], "contract.sol")  # no server path
-        self.assertEqual(res["issues"][0]["details"], "Restrict access.")
+        # Exactly what Mythril printed, stderr in order, no server path.
+        self.assertEqual(
+            job.result["raw_output"],
+            "==== Unprotected Selfdestruct ====\nSWC ID: 106\nSeverity: High\n"
+            "mythril.laser: a log line\n"
+            "--------------------\nIn file: contract.sol:22\n\nselfdestruct(payable(msg.sender))\n",
+        )
+        self.assertEqual(job.result["mythril_exit_code"], 1)
+        self.assertNotIn("issues", job.result)
         self.assertFalse(os.path.exists(job.workdir))               # cleaned up
-        md = render_markdown(job.to_dict())
-        self.assertIn("Unprotected Selfdestruct", md)
-        self.assertIn("SWC-106", md)
 
     async def test_bytecode(self):
         job = self.mgr.submit("bytecode", b"6080604052", self._opts(execution_timeout=30))
         await self._wait(job)
         self.assertEqual(job.status, JobStatus.COMPLETED)
 
-    async def test_mythril_reported_error(self):
+    async def test_mythril_reported_error_is_its_output(self):
         job = self.mgr.submit("source", b"SOLCERR", self._opts(execution_timeout=30))
         await self._wait(job)
-        self.assertEqual(job.status, JobStatus.FAILED)
-        self.assertIn("Solc", job.error)
-        self.assertNotIn(self.tmp, job.error)
-
-    async def test_non_json_output(self):
-        job = self.mgr.submit("source", b"GARBAGE", self._opts(execution_timeout=30))
-        await self._wait(job)
-        self.assertEqual(job.status, JobStatus.FAILED)
-        self.assertIn("stderr_tail", job.result)
+        self.assertEqual(job.status, JobStatus.COMPLETED)
+        self.assertIsNone(job.error)
+        self.assertEqual(job.result["raw_output"],
+                         "mythril.interfaces.cli [ERROR]: Solc experienced a fatal error.\n\n"
+                         "contract.sol:1:1: ParserError\n")
 
     async def test_hard_timeout_kills(self):
         # hard limit = 1 + 1 + 1 = 3s; fake myth sleeps 60s
@@ -117,6 +112,7 @@ class RunnerAndQueueTests(unittest.IsolatedAsyncioTestCase):
         await self._wait(job, timeout=15)
         self.assertEqual(job.status, JobStatus.FAILED)
         self.assertIn("time limit", job.error)
+        self.assertEqual(job.result["raw_output"], "")
 
     async def test_cancel_running(self):
         job = self.mgr.submit("source", b"SLEEP", self._opts(execution_timeout=100))

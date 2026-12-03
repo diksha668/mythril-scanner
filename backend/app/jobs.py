@@ -112,7 +112,9 @@ class JobManager:
             fd = os.open(input_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as fh:
                 fh.write(payload)
-            command = build_command(self.settings.myth_bin, kind, input_path, options, bin_runtime)
+            # Mythril runs inside workdir on the bare file name, so its output never
+            # contains a server path (e.g. "In file: contract.sol:12").
+            command = build_command(self.settings.myth_bin, kind, name, options, bin_runtime)
             job = Job(id=job_id, kind=kind, options=options, command=command, workdir=workdir)
             self._queue.put_nowait(job_id)
         except asyncio.QueueFull:

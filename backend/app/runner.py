@@ -1,11 +1,10 @@
-"""Build the Mythril command line, run it safely, and normalise its JSON output.
+"""Build the Mythril command line, run it safely, and return its raw text output.
 
 Stdlib only, so it can be tested without the web framework installed.
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import re
 import signal
@@ -18,8 +17,6 @@ CONTRACT_NAME_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]{0,127}$")
 MODULE_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 HEX_RE = re.compile(r"^(0x)?(?:[0-9a-fA-F]{2})+$")
 
-SEVERITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
-STDERR_TAIL_CHARS = 4000
 # Passed to Mythril when execution_timeout is 0 (no limit). A literal 0 can't be used:
 # Mythril's solver would see no time remaining, and create-timeout 0 skips contract creation.
 NO_LIMIT_SECONDS = 10**9
@@ -92,7 +89,7 @@ def build_command(
     execution_timeout = NO_LIMIT_SECONDS if unlimited else int(opts.execution_timeout)
     create_timeout = NO_LIMIT_SECONDS if unlimited else int(opts.create_timeout)
     cmd += [
-        "-o", "json",
+        "-o", "text",  # Mythril's own text report, shown to the user unchanged
         "-t", str(int(opts.tx_count)),
         "--execution-timeout", str(execution_timeout),
         "--solver-timeout", str(int(opts.solver_timeout_ms)),
@@ -131,6 +128,7 @@ def _kill_group(proc: asyncio.subprocess.Process) -> None:
 async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float]) -> ProcessResult:
     """Run without a shell, in its own process group, killed hard on timeout/cancel.
 
+    stderr goes into stdout, so the output is in the order a terminal would show it.
     A hard_timeout of None waits until the process ends.
     """
     loop = asyncio.get_running_loop()
@@ -140,7 +138,7 @@ async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float]) -
         cwd=cwd,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
         start_new_session=True,  # own process group -> we can kill solc/z3 children too
     )
     try:
@@ -156,132 +154,41 @@ async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float]) -
     return ProcessResult(
         proc.returncode,
         out.decode("utf-8", "replace"),
-        err.decode("utf-8", "replace"),
+        "",  # merged into stdout
         False,
         loop.time() - start,
     )
 
 
-def _extract_json(stdout: str) -> Any:
-    text = stdout.strip()
-    if not text:
-        return None
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
-    # Tolerate stray log lines before/after the JSON object.
-    i, j = text.find("{"), text.rfind("}")
-    if i != -1 and j > i:
-        try:
-            return json.loads(text[i : j + 1])
-        except json.JSONDecodeError:
-            return None
-    return None
-
-
-def normalize_issue(raw: Dict[str, Any]) -> Dict[str, Any]:
-    swc = raw.get("swc-id") or raw.get("swcID") or raw.get("swc_id")
-    swc = str(swc).replace("SWC-", "") if swc not in (None, "") else None
-    description = raw.get("description") or ""
-    head, _, tail = description.partition("\n")
-    return {
-        "title": raw.get("title"),
-        "swc_id": swc,
-        "swc_url": f"https://swcregistry.io/docs/SWC-{swc}" if swc else None,
-        "severity": raw.get("severity"),
-        "contract": raw.get("contract"),
-        "function": raw.get("function"),
-        "address": raw.get("address"),
-        "filename": os.path.basename(raw["filename"]) if raw.get("filename") else None,
-        "lineno": raw.get("lineno"),
-        "code": raw.get("code"),
-        "description": head.strip(),
-        "details": tail.strip() or None,
-        "gas": {"min": raw.get("min_gas_used"), "max": raw.get("max_gas_used")},
-        "tx_sequence": raw.get("tx_sequence"),
-    }
-
-
-def summarize(issues: List[Dict[str, Any]]) -> Dict[str, int]:
-    counts = {"total": len(issues), "high": 0, "medium": 0, "low": 0}
-    for issue in issues:
-        key = str(issue.get("severity") or "").lower()
-        if key in counts:
-            counts[key] += 1
-    return counts
-
-
-def _sort_key(issue: Dict[str, Any]):
-    return (
-        SEVERITY_ORDER.get(issue.get("severity") or "", 9),
-        issue.get("lineno") if isinstance(issue.get("lineno"), int) else 10**9,
-        issue.get("address") if isinstance(issue.get("address"), int) else 10**9,
-    )
-
-
 def _scrub(text: str, workdir: Optional[str]) -> str:
-    """Don't leak server paths back to clients."""
+    """Don't leak server paths back to clients (Mythril is run on a relative path,
+    so normally there is nothing to remove)."""
     if workdir:
         text = text.replace(workdir.rstrip("/") + "/", "").replace(workdir, "")
     return text
 
 
-def render_raw_text(issues: List[Dict[str, Any]], workdir: Optional[str] = None) -> Optional[str]:
-    """Render the JSON issues with Mythril's own template, like `myth analyze` text output."""
-    try:
-        from jinja2 import Environment, PackageLoader
-
-        env = Environment(loader=PackageLoader("mythril.analysis"), trim_blocks=True)
-        # Show bare file names, not server paths.
-        shown = [
-            {**i, "filename": os.path.basename(i["filename"])} if i.get("filename") else i
-            for i in issues
-        ]
-        text = env.get_template("report_as_text.jinja2").render(issues=shown)
-    except Exception:  # Mythril not importable here, or an unexpected issue shape
-        return None
-    return _scrub(text, workdir)
-
-
 def parse_mythril_output(result: ProcessResult, workdir: Optional[str] = None) -> Dict[str, Any]:
-    base: Dict[str, Any] = {
-        "success": False,
+    """Return Mythril's output exactly as it printed it.
+
+    Whatever Mythril prints, issues, "no issues" or a compiler error, is its result.
+    Only a run that the server had to stop has no result.
+    """
+    if result.timed_out:
+        return {
+            "success": False,
+            "error": "Analysis exceeded the hard time limit and was stopped.",
+            "raw_output": "",
+            "mythril_exit_code": result.returncode,
+            "duration_seconds": round(result.duration_s, 2),
+        }
+    return {
+        "success": True,
         "error": None,
-        "issues": [],
-        "summary": summarize([]),
+        "raw_output": _scrub(result.stdout, workdir),
         "mythril_exit_code": result.returncode,
         "duration_seconds": round(result.duration_s, 2),
     }
-    if result.timed_out:
-        base["error"] = "Analysis exceeded the hard time limit and was stopped."
-        return base
-
-    data = _extract_json(result.stdout)
-    if not isinstance(data, dict) or "issues" not in data:
-        base["error"] = "Mythril did not return a JSON report."
-        tail = _scrub(result.stderr[-STDERR_TAIL_CHARS:], workdir).strip()
-        if tail:
-            base["stderr_tail"] = tail
-        return base
-
-    raw_issues = [i for i in (data.get("issues") or []) if isinstance(i, dict)]
-    # Each issue also carries its own block of raw Mythril text
-    issues = [
-        {**normalize_issue(i), "raw_text": render_raw_text([i], workdir)} for i in raw_issues
-    ]
-    issues.sort(key=_sort_key)
-    error = data.get("error")
-    base.update(
-        raw_text=None if error else render_raw_text(raw_issues, workdir),
-    )
-    base.update(
-        success=bool(data.get("success", error is None)) and not error,
-        error=_scrub(str(error), workdir) if error else None,
-        issues=issues,
-        summary=summarize(issues),
-    )
-    return base
 
 
 async def mythril_version(myth_bin: str, timeout: float = 60) -> Optional[str]:

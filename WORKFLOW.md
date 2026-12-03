@@ -17,9 +17,9 @@ Yeh project ek web tool hai. Aap Solidity (`.sol`) smart contract upload karte h
                                           7. Job queue mein daalo  ──▶ 202 + job_id
  8. Har 2 sec: GET /api/v1/jobs/{id} ───▶ 9. Worker `myth analyze ...` chalata hai ─▶ solc compile
                                              (alag process, hard timeout)              + symbolic exec
-                                         10. JSON output parse + normalise ◀────────── JSON issues
+                                         10. Output jaisa hai waisa rakho ◀──────────── text output
  11. status = completed ◀──────────────── 12. Job result store, temp folder delete
- 12. Har vulnerability ka raw block dikhao
+ 12. Mythril ka raw output dikhao (bina kisi badlav ke)
 ```
 
 **Folder structure**
@@ -28,9 +28,8 @@ Yeh project ek web tool hai. Aap Solidity (`.sol`) smart contract upload karte h
 |---|---|
 | `backend/app/main.py` | FastAPI routes, validation, API-key auth, frontend serve karna |
 | `backend/app/jobs.py` | Job queue, worker pool, cancel, purane jobs ki safai |
-| `backend/app/runner.py` | `myth` ki command banana, safely chalana, output parse karna |
+| `backend/app/runner.py` | `myth` ki command banana, safely chalana, raw output lena |
 | `backend/app/solc_pick.py` | Pragma padhkar sahi solc version chunna |
-| `backend/app/report.py` | Markdown report banana |
 | `backend/app/config.py` | Environment variables se settings |
 | `backend/tests/` | Fake `myth` ke saath tests (Mythril ki zarurat nahi) |
 | `frontend/index.html` | Page ka structure |
@@ -67,7 +66,7 @@ Sab limits environment variables se aati hain, defaults ke saath:
 | POST | `/api/v1/analyze/source` | `.sol` file upload, job banta hai, **202** + `job_id` |
 | POST | `/api/v1/analyze/bytecode` | EVM bytecode (hex) se scan |
 | GET | `/api/v1/jobs/{id}` | Job status aur result (`?wait=N` se long-poll) |
-| GET | `/api/v1/jobs/{id}/report.md` | Markdown report |
+| GET | `/api/v1/jobs/{id}/output.txt` | Mythril ka raw text output |
 | DELETE | `/api/v1/jobs/{id}` | Chal rahe job ko cancel, ya khatam job ko delete |
 | GET | `/` | Frontend files (StaticFiles, sabse last mein mount) |
 
@@ -87,8 +86,8 @@ Isliye backend khud version tay karke `--solv` se deta hai:
 3. Nahi mila to **downloadable** versions mein se.
 4. Kuch bhi na mile to default.
 
-Frontend result mein dikhata hai ki kaunsa compiler use hua aur kyun (your choice / pragma / default).
-Is wajah se pehle wala `address payable` + solc 0.4.26 error samajhna aasaan hota hai.
+Chuna gaya version job ke `options.solc_version` mein hota hai (API se dekh sakte ho). Page par sirf
+Mythril ka output dikhta hai.
 
 ### 2.5 Job queue aur workers (`jobs.py`)
 - `submit()` har job ke liye ek **unique temp folder** banata hai aur file ko fixed naam
@@ -96,23 +95,24 @@ Is wajah se pehle wala `address payable` + solc 0.4.26 error samajhna aasaan hot
 - Job `asyncio.Queue` mein jaata hai (bounded). Queue full ho to **503** + `Retry-After`.
 - `MAX_CONCURRENT_JOBS` jitne **worker** queue se job uthate hain.
 - Status: `queued` → `running` → `completed` / `failed` / `cancelled`.
-  - `completed` ka matlab Mythril ne report di (usme issues ho sakte hain).
-  - `failed` ka matlab compile error, timeout ya crash. Wajah `error` mein hoti hai.
+  - `completed` ka matlab Mythril chal kar khatam hua. Jo bhi usne print kiya (issues, "No issues",
+    ya compile error) woh `result.raw_output` mein hai.
+  - `failed` ka matlab server ko scan rokna pada (timeout ya crash). Wajah `error` mein hoti hai.
 - **Janitor** task har 60 s mein purane finished jobs hata deta hai.
 - Cancel: queued job turant cancel. Running job ka poora process group kill hota hai.
 
 ### 2.6 Mythril chalana (`runner.py`)
 - Command **list (argv)** ki tarah banti hai, shell string nahi. Isse command injection nahi ho sakta.
-  Example: `myth analyze contract.sol --solv 0.5.17 -o json -t 2 --execution-timeout 300 ...`
+  Example: `myth analyze contract.sol --solv 0.5.17 -o text -t 2 --execution-timeout 300 ...`
 - `AnalysisOptions.validate()` dobara check karta hai (defence in depth).
 - Process alag session mein chalta hai. Timeout ya cancel par solc/z3 bachhe processes bhi mar dete hain
   (Linux par `killpg`, Windows par `taskkill /T`).
 - **Hard timeout** = `execution_timeout + create_timeout + 60 s grace`.
-- Output parse: JSON nikalna (extra log lines ho to bhi), har issue ko normalise karna
-  (title, SWC id aur link, severity, contract, function, line number, code, gas).
-- Issues **High → Medium → Low** order mein sort hote hain, phir line number se.
-- Har issue ke saath Mythril ke apne template (`report_as_text.jinja2`) se **raw text block** bhi banta hai.
-- Server ke temp paths error/stderr se hata diye jate hain, taaki client ko leak na ho.
+- Mythril job ke temp folder mein, bare file naam `contract.sol` par chalta hai. Isliye output mein
+  server ka path nahi aata (`In file: contract.sol:12`).
+- Output **jaisa Mythril print karta hai waisa hi** `result.raw_output` mein jata hai: stdout aur stderr
+  usi order mein jaise terminal mein dikhte. Koi parsing, sorting ya summary nahi.
+- Safety ke liye, agar kabhi server ka temp path output mein aaye to sirf woh path hata diya jata hai.
 
 ### 2.7 Security ka summary
 - Fixed filenames, no shell, argument validation, no imports.
@@ -163,18 +163,18 @@ isliye same origin par chalta hai aur CORS ki zarurat nahi.
 3. Agar yahi file isi version ke saath is page visit mein pehle scan ho chuki hai, to **cache** se turant result aata hai.
 4. Baaki sab files ka `POST /analyze/source` hota hai (sab ek saath submit). Jis file ka submit fail ho, sirf wahi fail hoti hai.
 5. Fir har **2 second** mein har pending file ka `GET /jobs/{id}` hota hai:
-   - `running` → "Scanning… (time limit 300 s)"
-   - `completed` → result dikhao
-   - `failed` / `cancelled` → error dikhao, compiler info ke saath
-6. Upar ka status har second update hota hai: "Scanning… 2 of 5 files finished, 34 s".
-7. End mein "Finished N files in X s" (errors ho to count ke saath).
+   - `running` → "Scanning…"
+   - `completed` → "Done" aur Mythril ka raw output
+   - `failed` / `cancelled` → "Scan failed" aur server ka error (jaise timeout)
+6. Scan ke dauran upar ka status har second update hota hai: "Scanning… 2 of 5 files finished, 34 s".
+   Scan khatam hone par yeh line hat jati hai.
 
 Scan settings: `tx_count: 2`, `execution_timeout: 300` seconds (har file ka full scan).
 
 ### 3.5 Result dikhana (`showResult`)
-- **Har vulnerability ka alag raw Mythril block** dikhta hai, High pehle.
-- Koi issue na mile to: "No issues were detected" (aur note ki yeh safety ka proof nahi hai).
-- Header mein: "Full scan complete: N vulnerability findings" aur "Compiler used: 0.5.17 (picked from the file's pragma)".
+- Har file ke liye **sirf Mythril ka raw output** ek box mein dikhta hai, bilkul waisa jaisa Mythril ne
+  print kiya. Koi count, summary, compiler info ya note nahi jodta.
+- File ke naam ke saath sirf status hota hai: Waiting / Scanning… / Done / Scan failed.
 - Server/DOM safety: sab kuch `textContent` se likha jata hai, `innerHTML` kabhi nahi. Isse XSS nahi hota.
 
 ---
@@ -183,8 +183,9 @@ Scan settings: `tx_count: 2`, `execution_timeout: 300` seconds (har file ka full
 
 1. Aap `Vault.sol` (pragma `^0.5.0`) aur 5 aur files drop karte ho. Preview mein 4 files dikhti hain, baaki ke liye "Scroll down".
 2. **Start scan** dabate ho. Browser 6 POST bhejta hai, backend 6 job banata hai (3 chalte hain, 3 queue mein).
-3. Backend pragma se `0.5.17` chunta hai aur `myth analyze contract.sol --solv 0.5.17 -o json ...` chalata hai.
-4. Browser har 2 s status poochta hai. Jab job `completed` hota hai, issues (jaise SWC-107 reentrancy) dikhte hain.
+3. Backend pragma se `0.5.17` chunta hai aur `myth analyze contract.sol --solv 0.5.17 -o text ...` chalata hai.
+4. Browser har 2 s status poochta hai. Jab job `completed` hota hai, Mythril ka raw output dikhta hai
+   (jaise `==== External Call To User-Supplied Address ====` aur uske neeche ki details).
 
 ## 5. Limitations
 - Jobs memory mein hain, server restart par chale jate hain. `--workers 1` hi chalana hai.
@@ -196,5 +197,5 @@ Scan settings: `tx_count: 2`, `execution_timeout: 300` seconds (har file ka full
 ```bash
 python backend/tests/test_core.py -v
 ```
-Yeh `fake_myth.py` ke saath real runner aur queue test karta hai: success, Mythril errors, non-JSON output,
+Yeh `fake_myth.py` ke saath real runner aur queue test karta hai: raw output bina badlav ke, Mythril errors,
 hard-timeout kill, cancel, queue full, argument-injection reject, aur path scrubbing. Mythril ya FastAPI ki zarurat nahi.
