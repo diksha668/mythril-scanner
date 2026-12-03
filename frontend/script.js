@@ -6,13 +6,15 @@ const MAX_BYTES = 512 * 1024;
 
 // Every file gets one full scan; execution_timeout is in seconds (0 would mean no limit)
 const FULL = { tx_count: 2, execution_timeout: 300 };
-const HISTORY_KEY = "mythril.history";
 const MAX_FILES = 200;
 const $ = (id) => document.getElementById(id);
 
 let selected = []; // [{ name, file, text }]
 let busy = false;
 const cache = new Map(); // finished full scans from this page visit
+
+// Scan history from the old "Fix check" feature; free that browser storage
+try { localStorage.removeItem("mythril.history"); } catch { /* storage off */ }
 
 function setStatus(text, isError = false) {
   $("status").textContent = text;
@@ -114,105 +116,14 @@ async function submitJob(target, version, settings) {
 }
 
 const isFinished = (job) => job.status !== "queued" && job.status !== "running";
-// ---------- scan history, used to detect fixes ----------
-
-function history() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
-}
-
-function remember(entry) {
-  const list = [entry, ...history().filter((h) => h.source !== entry.source)].slice(0, MAX_FILES);
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch { /* storage off */ }
-}
-
-// Latest earlier scan, with findings, of a different version of a similar contract
-function findBaseline(target) {
-  const functions = parseFunctions(target.text);
-  return history().find((h) => h.source !== target.text && h.issues.length &&
-    similarity(parseFunctions(h.source), functions) >= 0.5);
-}
-
 // ---------- rendering ----------
-
-const where = (issue) => `${issue.contract}.${issue.function}` +
-  (issue.lineno ? ` (line ${issue.lineno})` : "");
-
-function showDiff(parent, diff) {
-  const pre = add(parent, "pre", "", "diff");
-  for (const d of diff) {
-    const kind = d.type === "+" ? "added" : d.type === "-" ? "removed" : "";
-    add(pre, "span", `${d.type} ${String(d.line).padStart(4)} | ${d.text}\n`, kind);
-  }
-}
-
-function showComparison(box, target, baseline, issues) {
-  const { fixed, stillPresent, added } = compareIssues(baseline.issues, issues);
-  add(box, "h3", "Fix check");
-  add(box, "p", `Compared with your earlier scan of ${baseline.name}. ` +
-    `No longer reported: ${fixed.length}. Still reported: ${stillPresent.length}. New: ${added.length}.`, "meta");
-
-  const before = parseFunctions(baseline.source);
-  const after = parseFunctions(target.text);
-
-  // One block per function, so a diff is shown only once
-  const groups = new Map();
-  for (const issue of fixed) {
-    const id = `${issue.contract}.${issue.function}`;
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(issue);
-  }
-
-  for (const [id, list] of groups) {
-    const card = add(box, "div", "", "fix");
-    const oldFn = findFunction(before, list[0]);
-    const newFn = findFunction(after, list[0]);
-    const remaining = [...stillPresent, ...added].some((i) => i.function === list[0].function);
-    add(card, "h4", `${remaining ? "Partly fixed" : "Fixed"}: ${id}`);
-    const ul = add(card, "ul");
-    for (const issue of list) {
-      add(ul, "li", `SWC-${issue.swc_id} ${issue.title} (${issue.severity})` +
-        (issue.lineno ? `, was on line ${issue.lineno}: ${issue.code || ""}` : ""));
-    }
-    if (!newFn) {
-      add(card, "p", "This function is not in the new file. It was removed or renamed.");
-      continue;
-    }
-    if (!oldFn) continue;
-    const diff = diffLines(oldFn, newFn);
-    if (!diff.some((d) => d.type !== " ")) {
-      add(card, "p", "The code inside this function did not change. The change is somewhere else, " +
-        "such as a modifier, another function or the compiler version.");
-      continue;
-    }
-    add(card, "p", `Changed lines (now lines ${newFn.start} to ${newFn.end}). ` +
-      "Lines marked - are from the old file, + from the new file.", "meta");
-    showDiff(card, diff);
-    const guards = addedGuards(diff);
-    if (guards.length) {
-      add(card, "p", "Revert protection added (read from the source code):", "label");
-      const items = add(card, "ul");
-      for (const g of guards) add(items, "li", `Line ${g.line}: ${g.key}`);
-    }
-  }
-
-  for (const [label, list] of [["Still reported", stillPresent], ["New in this file", added]]) {
-    if (!list.length) continue;
-    add(box, "h4", label);
-    const ul = add(box, "ul");
-    for (const i of list) add(ul, "li", `SWC-${i.swc_id} ${i.title} (${i.severity}) in ${where(i)}`);
-  }
-  if (fixed.length) {
-    add(box, "p", "\"No longer reported\" means this scan did not find it. It does not prove the code is safe.", "meta");
-  }
-}
 
 const rename = (text, name) => text.replace(/^In file: contract\.sol:/gm, () => `In file: ${name}:`);
 
 // One block of raw Mythril output for each vulnerability
-function showResult(view, target, job, baseline) {
+function showResult(view, target, job) {
   view.body.replaceChildren();
   const issues = job.result.issues || []; // the server sorts these High first
-  if (baseline) showComparison(add(view.body, "div", "", "compare"), target, baseline, issues);
   const blocks = issues.length
     ? issues.map((i) => i.raw_text || JSON.stringify(i, null, 2))
     : [job.result.raw_text || "The analysis was completed successfully. No issues were detected."];
@@ -267,11 +178,10 @@ function failureText(job, version) {
 function finishFile(item, job, saved = false) {
   const { target, view } = item;
   const issues = job.result.issues || [];
-  showResult(view, target, job, item.baseline);
+  showResult(view, target, job);
   view.set(`Full scan complete: ${countText(issues.length)}`,
     compilerText(job) + (saved ? " Saved result from the earlier scan of this exact file." : "") +
     (issues.length ? "" : " No vulnerabilities were found. This does not prove the contract is safe."));
-  remember({ name: target.name, source: target.text, issues: issues.map(({ raw_text, tx_sequence, details, ...i }) => i) });
   item.done = true;
 }
 
@@ -303,11 +213,9 @@ async function scan() {
   $("scan").textContent = "Scanning…";
   clearResult();
 
-  // Baselines are chosen first, so files in this batch aren't compared with each other
   const items = selected.map((target) => ({
     target,
     key: `${version}\n${target.text}`,
-    baseline: findBaseline(target),
     view: createView(target),
   }));
   const doneCount = () => items.filter((i) => i.done).length;

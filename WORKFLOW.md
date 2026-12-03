@@ -20,7 +20,6 @@ Yeh project ek web tool hai. Aap Solidity (`.sol`) smart contract upload karte h
                                          10. JSON output parse + normalise ◀────────── JSON issues
  11. status = completed ◀──────────────── 12. Job result store, temp folder delete
  12. Har vulnerability ka raw block dikhao
- 13. Pichhle scan se compare ("Fix check")
 ```
 
 **Folder structure**
@@ -37,7 +36,6 @@ Yeh project ek web tool hai. Aap Solidity (`.sol`) smart contract upload karte h
 | `frontend/index.html` | Page ka structure |
 | `frontend/style.css` | Design |
 | `frontend/script.js` | Upload, preview, scan, polling, result dikhana |
-| `frontend/compare.js` | "Kya fix hua" wala comparison logic (DOM ke bina) |
 
 ---
 
@@ -161,16 +159,15 @@ isliye same origin par chalta hai aur CORS ki zarurat nahi.
 
 ### 3.4 Scan chalana (`scan()`)
 1. Button, file input aur dropdown disable ho jate hain, button par "Scanning…" aata hai.
-2. Har file ka **baseline** pehle chuna jata hai (purane scan se compare ke liye), taaki batch ki files aapas mein compare na hon.
-3. Har file ke liye ek collapsible **result section** banta hai.
-4. Agar yahi file isi version ke saath is page visit mein pehle scan ho chuki hai, to **cache** se turant result aata hai.
-5. Baaki sab files ka `POST /analyze/source` hota hai (sab ek saath submit). Jis file ka submit fail ho, sirf wahi fail hoti hai.
-6. Fir har **2 second** mein har pending file ka `GET /jobs/{id}` hota hai:
+2. Har file ke liye ek collapsible **result section** banta hai.
+3. Agar yahi file isi version ke saath is page visit mein pehle scan ho chuki hai, to **cache** se turant result aata hai.
+4. Baaki sab files ka `POST /analyze/source` hota hai (sab ek saath submit). Jis file ka submit fail ho, sirf wahi fail hoti hai.
+5. Fir har **2 second** mein har pending file ka `GET /jobs/{id}` hota hai:
    - `running` → "Scanning… (time limit 300 s)"
    - `completed` → result dikhao
    - `failed` / `cancelled` → error dikhao, compiler info ke saath
-7. Upar ka status har second update hota hai: "Scanning… 2 of 5 files finished, 34 s".
-8. End mein "Finished N files in X s" (errors ho to count ke saath).
+6. Upar ka status har second update hota hai: "Scanning… 2 of 5 files finished, 34 s".
+7. End mein "Finished N files in X s" (errors ho to count ke saath).
 
 Scan settings: `tx_count: 2`, `execution_timeout: 300` seconds (har file ka full scan).
 
@@ -180,20 +177,6 @@ Scan settings: `tx_count: 2`, `execution_timeout: 300` seconds (har file ka full
 - Header mein: "Full scan complete: N vulnerability findings" aur "Compiler used: 0.5.17 (picked from the file's pragma)".
 - Server/DOM safety: sab kuch `textContent` se likha jata hai, `innerHTML` kabhi nahi. Isse XSS nahi hota.
 
-### 3.6 Fix check (`compare.js`)
-Agar aap contract ko theek karke dobara scan karo, to tool batata hai kya fix hua.
-
-1. **History:** har finished scan `localStorage` mein (max 100) save hota hai: file naam, source, issues.
-2. **Baseline dhoondhna:** pichhla aisa scan jisme findings thi aur jiske function names naye file se
-   kam se kam **50% match** karte hain (`similarity`).
-3. **`parseFunctions`:** comments/strings hata kar har contract aur function (aur uski line range) nikalta hai.
-4. **`compareIssues`:** purani aur nayi findings ko (SWC id + title + function) se match karta hai. Pehle same code line, phir kisi bhi line.
-   Teen groups: **Fixed** (ab nahi aa raha), **Still reported**, **New**.
-5. **`diffLines`:** purane aur naye function ka line-by-line diff (LCS). `-` purani line, `+` nayi line.
-6. **`addedGuards`:** naye `+` lines mein `require` / `revert` / `assert` / `nonReentrant` / `onlyXxx` dhoondhta hai
-   aur batata hai kaunsi protection add hui.
-7. Note: "No longer reported" ka matlab sirf yeh ki is scan ne nahi paaya. Isse code safe sabit nahi hota.
-
 ---
 
 ## 4. Ek example, shuruaat se end tak
@@ -202,14 +185,12 @@ Agar aap contract ko theek karke dobara scan karo, to tool batata hai kya fix hu
 2. **Start scan** dabate ho. Browser 6 POST bhejta hai, backend 6 job banata hai (3 chalte hain, 3 queue mein).
 3. Backend pragma se `0.5.17` chunta hai aur `myth analyze contract.sol --solv 0.5.17 -o json ...` chalata hai.
 4. Browser har 2 s status poochta hai. Jab job `completed` hota hai, issues (jaise SWC-107 reentrancy) dikhte hain.
-5. Aap reentrancy fix karke dobara scan karte ho. "Fix check" dikhata hai: **Fixed: Vault.withdraw**, diff, aur `+ require(...)`.
 
 ## 5. Limitations
 - Jobs memory mein hain, server restart par chale jate hain. `--workers 1` hi chalana hai.
 - Sirf single flattened file (imports nahi).
 - Naya solc version pehli baar download hota hai, to internet chahiye.
 - On-chain address scan (`-a`) expose nahi kiya (SSRF risk).
-- Frontend ka history sirf usi browser ke `localStorage` mein hai.
 
 ## 6. Tests
 ```bash
