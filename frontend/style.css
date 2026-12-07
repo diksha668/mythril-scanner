@@ -116,6 +116,9 @@ button:disabled { background: var(--surface); border-color: var(--line-strong); 
 /* Raw Mythril output, one box for each vulnerability */
 .file-result .output { margin-top: 12px; }
 
+/* Mythril's progress messages while a file is scanning */
+.file-result .progress { margin-top: 8px; color: var(--muted); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* What the SWC IDs in a report stand for */
 .swc { margin-top: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .swc summary { cursor: pointer; font-weight: 600; color: var(--strong); }

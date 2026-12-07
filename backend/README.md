@@ -7,7 +7,6 @@
 | `app/jobs.py` | In-memory job store, bounded queue, worker pool, cancel, TTL cleanup |
 | `app/runner.py` | Builds the `myth` argv, runs it safely, returns Mythril's raw text output |
 | `app/config.py` | Settings from environment variables |
-| `tests/` | Stdlib tests that use a fake `myth` binary (no Mythril needed) |
 | `examples/Vault.sol` | A deliberately vulnerable contract (reentrancy + unprotected selfdestruct) |
 
 ## Run
