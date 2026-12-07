@@ -61,7 +61,7 @@ class RunnerAndQueueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.mkdtemp()
         self.settings = load_settings(myth_bin=FAKE, work_dir=self.tmp, max_concurrent_jobs=2,
-                                      max_queue_size=3, hard_kill_grace=1)
+                                      max_queue_size=3, report_margin=1)
         self.mgr = JobManager(self.settings)
         await self.mgr.start()
 
@@ -107,7 +107,7 @@ class RunnerAndQueueTests(unittest.IsolatedAsyncioTestCase):
                          "contract.sol:1:1: ParserError\n")
 
     async def test_hard_timeout_kills(self):
-        # hard limit = 1 + 1 + 1 = 3s; fake myth sleeps 60s
+        # limit = 1s; fake myth sleeps 60s
         job = self.mgr.submit("source", b"SLEEP", self._opts())
         await self._wait(job, timeout=15)
         self.assertEqual(job.status, JobStatus.FAILED)

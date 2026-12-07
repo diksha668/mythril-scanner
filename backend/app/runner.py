@@ -5,17 +5,23 @@ Stdlib only, so it can be tested without the web framework installed.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import signal
 import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 SOLC_VERSION_RE = re.compile(r"^\d{1,2}\.\d{1,2}\.\d{1,3}$")
 CONTRACT_NAME_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]{0,127}$")
 MODULE_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 HEX_RE = re.compile(r"^(0x)?(?:[0-9a-fA-F]{2})+$")
+SWC_LINE_RE = re.compile(r"^SWC ID: *(\d+)\s*$", re.MULTILINE)
+
+# Title and SWC Registry description (see swc.LICENSE) for the SWC IDs Mythril can report.
+SWC_INFO = json.loads(Path(__file__).with_name("swc.json").read_text(encoding="utf-8"))
 
 # Passed to Mythril when execution_timeout is 0 (no limit). A literal 0 can't be used:
 # Mythril's solver would see no time remaining, and create-timeout 0 skips contract creation.
@@ -168,24 +174,39 @@ def _scrub(text: str, workdir: Optional[str]) -> str:
     return text
 
 
+def explain_swc_ids(output: str) -> List[Dict[str, str]]:
+    """One entry for each SWC ID in Mythril's report, in the order they first appear.
+
+    An ID that swc.json does not know is still listed, with only its registry link.
+    """
+    return [
+        {"id": swc, "link": f"https://swcregistry.io/docs/SWC-{swc}/", **SWC_INFO.get(swc, {})}
+        for swc in dict.fromkeys(SWC_LINE_RE.findall(output))
+    ]
+
+
 def parse_mythril_output(result: ProcessResult, workdir: Optional[str] = None) -> Dict[str, Any]:
     """Return Mythril's output exactly as it printed it.
 
     Whatever Mythril prints, issues, "no issues" or a compiler error, is its result.
     Only a run that the server had to stop has no result.
+    The explanations of its SWC IDs go in a separate "swc" list.
     """
     if result.timed_out:
         return {
             "success": False,
             "error": "Analysis exceeded the hard time limit and was stopped.",
             "raw_output": "",
+            "swc": [],
             "mythril_exit_code": result.returncode,
             "duration_seconds": round(result.duration_s, 2),
         }
+    output = _scrub(result.stdout, workdir)
     return {
         "success": True,
         "error": None,
-        "raw_output": _scrub(result.stdout, workdir),
+        "raw_output": output,
+        "swc": explain_swc_ids(output),
         "mythril_exit_code": result.returncode,
         "duration_seconds": round(result.duration_s, 2),
     }

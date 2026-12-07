@@ -118,9 +118,24 @@ async function submitJob(target, version, settings) {
 const isFinished = (job) => job.status !== "queued" && job.status !== "running";
 // ---------- rendering ----------
 
-// Mythril's output exactly as it printed it, nothing added or changed
+// What each SWC ID in this report stands for
+function showSwc(parent, entries) {
+  if (!entries.length) return;
+  const panel = add(parent, "details", "", "swc");
+  panel.open = true; // shown straight away; click the summary to collapse it
+  add(panel, "summary", `SWC IDs: ${entries.map((entry) => entry.id).join(", ")}`);
+  const list = add(panel, "dl");
+  for (const entry of entries) {
+    add(list, "dt", entry.title ? `SWC-${entry.id} · ${entry.title}` : `SWC-${entry.id}`);
+    const detail = add(list, "dd", "");
+    add(detail, "div", entry.meaning || "No description stored for this ID.");
+  }
+}
+
+// The SWC explanations, then Mythril's output exactly as it printed it
 function showResult(view, job) {
   view.body.replaceChildren();
+  showSwc(view.body, job.result.swc || []);
   add(view.body, "pre", job.result.raw_output, "output");
 }
 

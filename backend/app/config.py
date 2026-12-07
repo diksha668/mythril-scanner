@@ -40,8 +40,8 @@ class Settings:
     max_execution_timeout: int = 900
     solver_timeout_ms: int = 100_000  # per solver query; higher misses fewer findings
     create_timeout: int = 30
-    # Extra seconds on top of Mythril's own timeouts before the process is killed.
-    hard_kill_grace: int = 60
+    # Seconds of a scan's time limit kept back for Mythril to write its report.
+    report_margin: int = 60
 
     # Finished jobs are forgotten after this many seconds.
     job_ttl_seconds: int = 3600
@@ -65,7 +65,7 @@ def load_settings(**overrides) -> Settings:
         max_execution_timeout=_int("MAX_EXECUTION_TIMEOUT", 900),
         solver_timeout_ms=_int("SOLVER_TIMEOUT_MS", 100_000),
         create_timeout=_int("CREATE_TIMEOUT", 30),
-        hard_kill_grace=_int("HARD_KILL_GRACE", 60),
+        report_margin=_int("REPORT_MARGIN", 60),
         job_ttl_seconds=_int("JOB_TTL_SECONDS", 3600),
         api_key=os.getenv("API_KEY") or None,
         cors_origins=_list("CORS_ORIGINS"),
