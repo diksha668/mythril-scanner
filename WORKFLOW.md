@@ -31,7 +31,6 @@ Yeh project ek web tool hai. Aap Solidity (`.sol`) smart contract upload karte h
 | `backend/app/runner.py` | `myth` ki command banana, safely chalana, raw output lena |
 | `backend/app/solc_pick.py` | Pragma padhkar sahi solc version chunna |
 | `backend/app/config.py` | Environment variables se settings |
-| `backend/tests/` | Fake `myth` ke saath tests (Mythril ki zarurat nahi) |
 | `frontend/index.html` | Page ka structure |
 | `frontend/style.css` | Design |
 | `frontend/script.js` | Upload, preview, scan, polling, result dikhana |
@@ -192,10 +191,3 @@ Scan settings: `tx_count: 2`, `execution_timeout: 300` seconds (har file ka full
 - Sirf single flattened file (imports nahi).
 - Naya solc version pehli baar download hota hai, to internet chahiye.
 - On-chain address scan (`-a`) expose nahi kiya (SSRF risk).
-
-## 6. Tests
-```bash
-python backend/tests/test_core.py -v
-```
-Yeh `fake_myth.py` ke saath real runner aur queue test karta hai: raw output bina badlav ke, Mythril errors,
-hard-timeout kill, cancel, queue full, argument-injection reject, aur path scrubbing. Mythril ya FastAPI ki zarurat nahi.

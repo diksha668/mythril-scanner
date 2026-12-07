@@ -147,9 +147,16 @@ function createView(target) {
   add(title, "strong", target.name);
   const state = add(title, "span", "Waiting");
   const note = add(box, "p", "", "status");
+  const log = add(box, "pre", "", "progress");
+  log.hidden = true;
   const body = add(box, "div");
   return {
     body,
+    // Mythril's latest log messages; an empty list hides the box
+    progress(lines = []) {
+      log.textContent = lines.join("\n");
+      log.hidden = !lines.length;
+    },
     set(label, text = "", isError = false) {
       state.textContent = label;
       note.textContent = text;
@@ -161,6 +168,7 @@ function createView(target) {
 
 function finishFile(item, job) {
   showResult(item.view, job);
+  item.view.progress();
   item.view.set("Done");
   item.done = true;
 }
@@ -176,11 +184,17 @@ function failFile(item, message) {
 async function updateFile(item) {
   const job = await request(`${API}/jobs/${item.jobId}`);
   if (isFinished(job)) {
-    if (job.status !== "completed") return failFile(item, job.error || "The scan did not finish.");
+    if (job.status !== "completed") {
+      item.view.progress(job.progress); // shows how far Mythril got
+      return failFile(item, job.error || "The scan did not finish.");
+    }
     cache.set(item.key, job);
     return finishFile(item, job);
   }
-  if (job.status === "running") item.view.set("Scanning…");
+  if (job.status === "running") {
+    item.view.set("Scanning…");
+    item.view.progress(job.progress);
+  }
 }
 
 async function scan() {

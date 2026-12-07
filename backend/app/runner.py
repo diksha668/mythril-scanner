@@ -12,15 +12,17 @@ import signal
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 SOLC_VERSION_RE = re.compile(r"^\d{1,2}\.\d{1,2}\.\d{1,3}$")
 CONTRACT_NAME_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]{0,127}$")
 MODULE_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 HEX_RE = re.compile(r"^(0x)?(?:[0-9a-fA-F]{2})+$")
 SWC_LINE_RE = re.compile(r"^SWC ID: *(\d+)\s*$", re.MULTILINE)
+# Mythril's log format: "name [LEVEL]: message"
+LOG_LINE_RE = re.compile(r"^[\w.\-]+ \[(DEBUG|INFO|WARNING|ERROR|CRITICAL)\]: ?(.*)", re.DOTALL)
 
-# Title and SWC Registry description (see swc.LICENSE) for the SWC IDs Mythril can report.
+# Title and SWC Registry description (MIT licence) for the SWC IDs Mythril can report.
 SWC_INFO = json.loads(Path(__file__).with_name("swc.json").read_text(encoding="utf-8"))
 
 # Passed to Mythril when execution_timeout is 0 (no limit). A literal 0 can't be used:
@@ -76,7 +78,7 @@ def build_command(
 ) -> List[str]:
     """Return an argv list (never a shell string) for `myth analyze`."""
     opts.validate()
-    cmd = [myth_bin, "analyze"]
+    cmd = [myth_bin, "-v", "4", "analyze"]
     if kind == "source":
         target = input_path
         if opts.contract_name:
@@ -131,10 +133,49 @@ def _kill_group(proc: asyncio.subprocess.Process) -> None:
             pass
 
 
-async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float]) -> ProcessResult:
+class _LogReader:
+    """Sort Mythril's stderr into progress messages and error text.
+
+    Progress (DEBUG / INFO records) goes to on_progress as it arrives. Errors, tracebacks
+    and anything that is not a log record are kept, because they are part of the output.
+    """
+
+    def __init__(self, on_progress: Optional[Callable[[str], None]]):
+        self.on_progress = on_progress
+        self.kept: List[str] = []
+        self._skipping = False  # inside a log record that is not part of the output
+
+    def add(self, line: str) -> None:
+        record = LOG_LINE_RE.match(line)
+        if record:
+            level = record.group(1)
+            self._skipping = level in ("DEBUG", "INFO", "WARNING")
+            if level in ("DEBUG", "INFO") and self.on_progress:
+                self.on_progress(record.group(2).strip())
+        elif line.startswith("Traceback"):
+            self._skipping = False
+        if not self._skipping:
+            self.kept.append(line)
+
+    async def read(self, stream: asyncio.StreamReader) -> None:
+        pending = b""
+        while True:
+            chunk = await stream.read(65536)
+            *lines, pending = (pending + chunk).split(b"\n")
+            for line in lines:
+                self.add(line.decode("utf-8", "replace") + "\n")
+            if not chunk:
+                break
+        if pending:
+            self.add(pending.decode("utf-8", "replace"))
+
+
+async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float],
+                      on_progress: Optional[Callable[[str], None]] = None) -> ProcessResult:
     """Run without a shell, in its own process group, killed hard on timeout/cancel.
 
-    stderr goes into stdout, so the output is in the order a terminal would show it.
+    The output is Mythril's errors (stderr) followed by its report (stdout). Its progress
+    logs are not part of the output; they are passed to on_progress while it runs.
     A hard_timeout of None waits until the process ends.
     """
     loop = asyncio.get_running_loop()
@@ -144,11 +185,18 @@ async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float]) -
         cwd=cwd,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
+        stderr=asyncio.subprocess.PIPE,
         start_new_session=True,  # own process group -> we can kill solc/z3 children too
     )
+    logs = _LogReader(on_progress)
+
+    async def communicate() -> bytes:
+        out, _ = await asyncio.gather(proc.stdout.read(), logs.read(proc.stderr))
+        await proc.wait()
+        return out
+
     try:
-        out, err = await asyncio.wait_for(proc.communicate(), timeout=hard_timeout)
+        out = await asyncio.wait_for(communicate(), timeout=hard_timeout)
     except asyncio.TimeoutError:
         _kill_group(proc)
         await proc.wait()
@@ -159,7 +207,7 @@ async def run_process(cmd: List[str], cwd: str, hard_timeout: Optional[float]) -
         raise
     return ProcessResult(
         proc.returncode,
-        out.decode("utf-8", "replace"),
+        "".join(logs.kept) + out.decode("utf-8", "replace"),
         "",  # merged into stdout
         False,
         loop.time() - start,

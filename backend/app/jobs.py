@@ -8,9 +8,10 @@ import shutil
 import tempfile
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
 
 from .config import Settings
 from .runner import AnalysisOptions, build_command, parse_mythril_output, run_process
@@ -48,6 +49,8 @@ class Job:
     error: Optional[str] = None
     cancel_requested: bool = False
     done: asyncio.Event = field(default_factory=asyncio.Event)
+    # Mythril's latest progress messages, shown while the scan runs
+    progress: Deque[str] = field(default_factory=lambda: deque(maxlen=6))
     _task: Optional[asyncio.Task] = None
 
     @property
@@ -64,6 +67,7 @@ class Job:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "error": self.error,
+            "progress": list(self.progress),
         }
         if include_result and self.result is not None:
             d["result"] = self.result
@@ -196,7 +200,13 @@ class JobManager:
         hard_timeout = opts.execution_timeout or None  # 0: no limit
         job.status = JobStatus.RUNNING
         job.started_at = time.time()
-        job._task = asyncio.create_task(run_process(job.command, job.workdir, hard_timeout))
+
+        def note(message: str) -> None:
+            elapsed = int(time.time() - job.started_at)
+            job.progress.append(f"{elapsed}s  {message[:160]}")
+
+        job._task = asyncio.create_task(
+            run_process(job.command, job.workdir, hard_timeout, note))
         try:
             proc_result = await job._task
         except asyncio.CancelledError:
