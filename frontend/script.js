@@ -147,15 +147,21 @@ function createView(target) {
   add(title, "strong", target.name);
   const state = add(title, "span", "Waiting");
   const note = add(box, "p", "", "status");
-  const log = add(box, "pre", "", "progress");
-  log.hidden = true;
+  const logs = add(box, "details", "", "logs"); // Mythril's log messages
+  logs.open = true;
+  logs.hidden = true;
+  add(logs, "summary", "Mythril logs");
+  const log = add(logs, "pre");
   const body = add(box, "div");
   return {
     body,
-    // Mythril's latest log messages; an empty list hides the box
+    // An empty list hides the panel; new lines keep it scrolled to the end,
+    // unless you have scrolled up to read earlier ones
     progress(lines = []) {
+      const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 20;
+      logs.hidden = !lines.length;
       log.textContent = lines.join("\n");
-      log.hidden = !lines.length;
+      if (atEnd) log.scrollTop = log.scrollHeight;
     },
     set(label, text = "", isError = false) {
       state.textContent = label;
@@ -168,7 +174,7 @@ function createView(target) {
 
 function finishFile(item, job) {
   showResult(item.view, job);
-  item.view.progress();
+  item.view.progress(job.progress);
   item.view.set("Done");
   item.done = true;
 }
