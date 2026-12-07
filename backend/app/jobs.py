@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
@@ -114,7 +114,8 @@ class JobManager:
                 fh.write(payload)
             # Mythril runs inside workdir on the bare file name, so its output never
             # contains a server path (e.g. "In file: contract.sol:12").
-            command = build_command(self.settings.myth_bin, kind, name, options, bin_runtime)
+            command = build_command(self.settings.myth_bin, kind, name,
+                                    self._mythril_options(options), bin_runtime)
             job = Job(id=job_id, kind=kind, options=options, command=command, workdir=workdir)
             self._queue.put_nowait(job_id)
         except asyncio.QueueFull:
@@ -156,6 +157,18 @@ class JobManager:
         return counts
 
     # ---- internals -------------------------------------------------------
+    def _mythril_options(self, options: AnalysisOptions) -> AnalysisOptions:
+        """execution_timeout is the limit for the whole scan, so Mythril gets less of it.
+
+        Mythril keeps working after its own timeout to write the report. The part held back
+        (a fifth of the limit, at most report_margin) lets it print before it is killed.
+        """
+        limit = options.execution_timeout
+        if not limit:
+            return options
+        margin = min(self.settings.report_margin, limit // 5)
+        return replace(options, execution_timeout=limit - margin)
+
     def _cleanup(self, job: Job) -> None:
         shutil.rmtree(job.workdir, ignore_errors=True)
 
@@ -180,9 +193,7 @@ class JobManager:
 
     async def _run(self, job: Job) -> None:
         opts = job.options
-        hard_timeout = None  # execution_timeout 0: no limit
-        if opts.execution_timeout:
-            hard_timeout = opts.execution_timeout + opts.create_timeout + self.settings.hard_kill_grace
+        hard_timeout = opts.execution_timeout or None  # 0: no limit
         job.status = JobStatus.RUNNING
         job.started_at = time.time()
         job._task = asyncio.create_task(run_process(job.command, job.workdir, hard_timeout))

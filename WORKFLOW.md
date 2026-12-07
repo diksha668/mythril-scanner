@@ -103,11 +103,11 @@ Mythril ka output dikhta hai.
 
 ### 2.6 Mythril chalana (`runner.py`)
 - Command **list (argv)** ki tarah banti hai, shell string nahi. Isse command injection nahi ho sakta.
-  Example: `myth analyze contract.sol --solv 0.5.17 -o text -t 2 --execution-timeout 300 ...`
+  Example: `myth analyze contract.sol --solv 0.5.17 -o text -t 2 --execution-timeout 240 ...`
 - `AnalysisOptions.validate()` dobara check karta hai (defence in depth).
 - Process alag session mein chalta hai. Timeout ya cancel par solc/z3 bachhe processes bhi mar dete hain
   (Linux par `killpg`, Windows par `taskkill /T`).
-- **Hard timeout** = `execution_timeout + create_timeout + 60 s grace`.
+- **Hard timeout** = `execution_timeout` (UI mein 300 s). Mythril ko isme se 60 s kam (240 s) milte hain, taaki report print ho sake.
 - Mythril job ke temp folder mein, bare file naam `contract.sol` par chalta hai. Isliye output mein
   server ka path nahi aata (`In file: contract.sol:12`).
 - Output **jaisa Mythril print karta hai waisa hi** `result.raw_output` mein jata hai: stdout aur stderr

@@ -116,6 +116,16 @@ button:disabled { background: var(--surface); border-color: var(--line-strong); 
 /* Raw Mythril output, one box for each vulnerability */
 .file-result .output { margin-top: 12px; }
 
+/* What the SWC IDs in a report stand for */
+.swc { margin-top: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+.swc summary { cursor: pointer; font-weight: 600; color: var(--strong); }
+.swc[open] summary { margin-bottom: 10px; }
+.swc dd div { white-space: pre-line; }
+.swc dl { margin: 0; }
+.swc dt { font-weight: 600; color: var(--strong); }
+.swc dd { margin: 2px 0 12px; }
+.swc dd:last-child { margin-bottom: 0; }
+
 /* File names above the preview */
 /* Files side by side: 4 fit across, the rest scroll sideways */
 .strip { display: flex; align-items: stretch; gap: 6px; margin-bottom: 8px; }
