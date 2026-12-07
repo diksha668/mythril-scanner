@@ -49,8 +49,8 @@ class Job:
     error: Optional[str] = None
     cancel_requested: bool = False
     done: asyncio.Event = field(default_factory=asyncio.Event)
-    # Mythril's latest progress messages, shown while the scan runs
-    progress: Deque[str] = field(default_factory=lambda: deque(maxlen=6))
+    # Mythril's log messages (the last 200), shown on the page
+    progress: Deque[str] = field(default_factory=lambda: deque(maxlen=200))
     _task: Optional[asyncio.Task] = None
 
     @property
