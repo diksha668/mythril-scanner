@@ -19,6 +19,7 @@ CONTRACT_NAME_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]{0,127}$")
 MODULE_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 HEX_RE = re.compile(r"^(0x)?(?:[0-9a-fA-F]{2})+$")
 SWC_LINE_RE = re.compile(r"^SWC ID: *(\d+)\s*$", re.MULTILINE)
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")  # terminal colour codes
 # Mythril's log format: "name [LEVEL]: message"
 LOG_LINE_RE = re.compile(r"^[\w.\-]+ \[(DEBUG|INFO|WARNING|ERROR|CRITICAL)\]: ?(.*)", re.DOTALL)
 
@@ -146,6 +147,7 @@ class _LogReader:
         self._skipping = False  # inside a log record that is not part of the output
 
     def add(self, line: str) -> None:
+        line = ANSI_RE.sub("", line)  # on Windows, Mythril colours its logs even into a pipe
         record = LOG_LINE_RE.match(line)
         if record:
             level = record.group(1)
